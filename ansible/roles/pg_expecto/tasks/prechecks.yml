@@ -1,0 +1,67 @@
+---
+- name: Проверка наличия утилит (vmstat, iostat, zip)
+  ansible.builtin.command:
+    cmd: "which {{ item }}"
+  loop:
+    - vmstat
+    - iostat
+    - zip
+  register: pg_expecto_utils
+  changed_when: false
+  failed_when: false
+
+- name: Отчёт об отсутствии утилит
+  ansible.builtin.fail:
+    msg: >-
+      Отсутствуют утилиты: {{ pg_expecto_utils.results | selectattr('rc', 'ne', 0) | map(attribute='item') | join(', ') }}.
+      Проверьте установку пакетов sysstat и zip.
+  when: pg_expecto_utils.results | selectattr('rc', 'ne', 0) | list | length > 0
+
+- name: Проверка версии PostgreSQL (требуется 12+)
+  community.postgresql.postgresql_query:
+    query: "SELECT current_setting('server_version_num')::int AS ver"
+  become_user: "{{ pg_expecto_superuser }}"
+  register: pg_expecto_pg_version
+
+- name: Проверка версии PostgreSQL
+  ansible.builtin.fail:
+    msg: "PostgreSQL {{ pg_expecto_pg_version.query_result[0].ver }} (< 12) не поддерживается pg_expecto"
+  when: pg_expecto_pg_version.query_result[0].ver | int < 120000
+
+- name: Проверка доступности расширений pg_stat_statements и pg_wait_sampling
+  community.postgresql.postgresql_query:
+    query: >-
+      SELECT string_agg(name, ', ') AS found
+      FROM pg_available_extensions
+      WHERE name = ANY(ARRAY[{{ pg_expecto_required_extensions | map('quote') | join(', ') }}])
+  become_user: "{{ pg_expecto_superuser }}"
+  register: pg_expecto_exts_available
+
+- name: Отчёт об отсутствии библиотек расширений
+  ansible.builtin.fail:
+    msg: >-
+      Не найдены библиотеки расширений: {{ pg_expecto_required_extensions | difference(
+        pg_expecto_exts_available.query_result[0].found | default('', true) | split(', ') | select('!=', '') | list) | join(', ') }}.
+      pg_wait_sampling не входит в contrib: потребуется сборка из исходников
+      или пакеты из репозитория Postgres Pro.
+  when: (pg_expecto_exts_available.query_result[0].found | default('', true) | split(', ') | select('!=', '') | list)
+        | difference(pg_expecto_required_extensions) | length > 0
+
+# Если роль не управляет конфигурацией — проверяем, что библиотеки уже подключены
+- name: Текущий shared_preload_libraries
+  community.postgresql.postgresql_query:
+    query: "SHOW shared_preload_libraries"
+  become_user: "{{ pg_expecto_superuser }}"
+  register: pg_expecto_preload_check
+  when: not pg_expecto_manage_pgconf | bool
+
+- name: Проверка shared_preload_libraries без управления конфигурацией
+  ansible.builtin.fail:
+    msg: >-
+      В shared_preload_libraries отсутствуют: {{ pg_expecto_required_extensions | difference(
+        pg_expecto_preload_check.query_result[0].shared_preload_libraries | split(',') | map('trim') | list) | join(', ') }}.
+      Порядок библиотек важен, добавьте их в postgresql.conf вручную.
+  when:
+    - not pg_expecto_manage_pgconf | bool
+    - (pg_expecto_preload_check.query_result[0].shared_preload_libraries | split(',') | map('trim') | list)
+      | difference(pg_expecto_required_extensions) | length > 0

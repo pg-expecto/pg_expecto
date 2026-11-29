@@ -1,0 +1,14 @@
+---
+- name: Проверка коллекций в execution environment
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Список установленных коллекций
+      ansible.builtin.command: ansible-galaxy collection list
+      register: collections_list
+      changed_when: false
+
+    - name: Показать список
+      ansible.builtin.debug:
+        msg: "{{ collections_list.stdout_lines }}"

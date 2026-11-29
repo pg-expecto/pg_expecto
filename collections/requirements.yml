@@ -3,4 +3,4 @@ collections:
   - name: community.postgresql
     version: ">=3.4.0"
   - name: community.general
-    version: ">=8.0.0"
+    version: ">=13.0.0,<14.0.0"

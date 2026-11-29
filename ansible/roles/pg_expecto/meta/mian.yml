@@ -1,0 +1,17 @@
+---
+galaxy_info:
+  author: pg-expecto
+  description: Установка и настройка комплекса pg_expecto для анализа производительности PostgreSQL
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Ubuntu
+      versions: [focal, jammy]
+    - name: EL
+      versions: ["8", "9"]
+
+dependencies: []
+
+collections:
+  - community.postgresql
+  - community.general

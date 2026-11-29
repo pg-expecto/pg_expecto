@@ -1,14 +1,34 @@
 ---
-- name: Проверка коллекций в execution environment
+- name: Диагностика коллекций в рантайме AWX
   hosts: localhost
   connection: local
   gather_facts: false
   tasks:
-    - name: Список установленных коллекций
+    - name: Пути поиска коллекций
+      ansible.builtin.debug:
+        msg:
+          - "PATHS={{ lookup('env', 'ANSIBLE_COLLECTIONS_PATHS') }}"
+      changed_when: false
+
+    - name: Список коллекций с путями
       ansible.builtin.command: ansible-galaxy collection list
-      register: collections_list
+      register: col_list
       changed_when: false
 
     - name: Показать список
       ansible.builtin.debug:
-        msg: "{{ collections_list.stdout_lines }}"
+        msg: "{{ col_list.stdout_lines }}"
+
+    - name: Версии community.general по всем путям
+      ansible.builtin.shell: |
+        for d in /runner/project /runner/project/ansible /runner/requirements_collections /usr/share/ansible/collections; do
+          f="$d/collections/ansible_collections/community/general/MANIFEST.json"
+          [ -f "$f" ] && echo "$d -> $(grep -o '"version": *"[^"]*"' "$f" | head -1)"
+        done
+        exit 0
+      register: ver_check
+      changed_when: false
+
+    - name: Показать найденные копии
+      ansible.builtin.debug:
+        msg: "{{ ver_check.stdout_lines }}"

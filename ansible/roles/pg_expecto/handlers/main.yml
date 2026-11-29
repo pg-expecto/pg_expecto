@@ -1,0 +1,11 @@
+---
+- name: Restart postgresql
+  ansible.builtin.systemd:
+    name: "{{ pg_expecto_postgresql_service }}"
+    state: restarted
+
+- name: Reload postgresql
+  ansible.builtin.command:
+    cmd: psql -c "SELECT pg_reload_conf();"
+  become_user: "{{ pg_expecto_superuser }}"
+  changed_when: true

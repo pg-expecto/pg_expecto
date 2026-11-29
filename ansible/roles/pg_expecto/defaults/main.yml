@@ -1,0 +1,63 @@
+---
+# Исходники
+pg_expecto_repo_url: https://github.com/pg-expecto/pg_expecto.git
+pg_expecto_repo_version: main
+pg_expecto_src_dir: /tmp/pg_expecto          # так ожидает инсталлятор
+pg_expecto_install_dir: /postgres/pg_expecto
+pg_expecto_reports_dir: /tmp/pg_expecto_reports
+pg_expecto_log_dir: /log/pg_log              # log_directory из требований
+
+# Системные пакеты (sysstat содержит vmstat и iostat)
+pg_expecto_os_packages:
+  - git
+  - zip
+  - sysstat
+
+# PostgreSQL
+pg_expecto_superuser: postgres
+pg_expecto_superuser_group: postgres
+pg_expecto_postgresql_service: postgresql    # на RHEL/PGDG может быть postgresql-16
+pg_expecto_port: 5432
+
+# Базы и роль
+pg_expecto_db: expecto_db
+pg_expecto_test_db: pgbench_db
+pg_expecto_role: expecto_user
+pg_expecto_password: ChangeAfterInstall      # в production — vault-шифровать!
+pg_expecto_hba_method: scram-sha-256
+
+# Проверки перед инсталляцией
+pg_expecto_required_extensions:
+  - pg_stat_statements
+  - pg_wait_sampling
+
+# Управление конфигурацией PostgreSQL (ALTER SYSTEM)
+pg_expecto_manage_pgconf: true
+
+# Параметры, требующие только перезагрузки конфигурации
+pg_expecto_postgresql_params_reload:
+  log_checkpoints: "on"
+  log_autovacuum_min_duration: "0"
+  log_temp_files: "0"
+  track_io_timing: "on"
+  log_destination: "stderr"
+  log_directory: "{{ pg_expecto_log_dir }}"
+  log_rotation_size: "0"
+  log_rotation_age: "1d"
+  log_line_prefix: "%m| %d| %a| %u| %h| %p| %e| "
+  log_truncate_on_rotation: "on"
+
+# Параметры, требующие рестарта кластера
+pg_expecto_postgresql_params_restart:
+  logging_collector: "on"
+
+# Cron
+pg_expecto_manage_cron: true
+pg_expecto_cron_jobs:
+  - name: pg_expecto_collector
+    job: "{{ pg_expecto_install_dir }}/sh/pg_expecto.sh"
+  - name: pg_expecto_load_test
+    job: "{{ pg_expecto_install_dir }}/sh/load_test/load_test.sh"
+
+# Переустановка (инсталлятор пересоздаёт expecto_db и pgbench_db!)
+pg_expecto_reinstall: false

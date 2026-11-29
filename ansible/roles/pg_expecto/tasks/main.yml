@@ -1,0 +1,120 @@
+---
+# --- 1. Системные пакеты -------------------------------------------------
+- name: Установка системных пакетов (git, zip, sysstat)
+  ansible.builtin.package:
+    name: "{{ pg_expecto_os_packages }}"
+    state: present
+
+- name: Предварительные проверки
+  ansible.builtin.include_tasks: prechecks.yml
+
+# --- 2. Каталоги ----------------------------------------------------------
+- name: Каталог логов PostgreSQL (log_directory)
+  ansible.builtin.file:
+    path: "{{ pg_expecto_log_dir }}"
+    state: directory
+    owner: "{{ pg_expecto_superuser }}"
+    group: "{{ pg_expecto_superuser_group }}"
+    mode: "0750"
+
+- name: Каталог установки pg_expecto
+  ansible.builtin.file:
+    path: "{{ pg_expecto_install_dir }}"
+    state: directory
+    owner: "{{ pg_expecto_superuser }}"
+    group: "{{ pg_expecto_superuser_group }}"
+    mode: "0755"
+
+- name: Каталог для отчётов
+  ansible.builtin.file:
+    path: "{{ pg_expecto_reports_dir }}"
+    state: directory
+    owner: "{{ pg_expecto_superuser }}"
+    group: "{{ pg_expecto_superuser_group }}"
+    mode: "0755"
+
+# --- 3. Конфигурация PostgreSQL ------------------------------------------
+- name: Конфигурация PostgreSQL для pg_expecto
+  ansible.builtin.include_tasks: postgresql.yml
+
+# Рестарт обязателен ДО инсталляции: CREATE EXTENSION pg_stat_statements
+# завершается ошибкой, если библиотека ещё не в shared_preload_libraries
+- name: Применить изменения конфигурации (рестарт/перезагрузка)
+  ansible.builtin.meta: flush_handlers
+
+# --- 4. Исходники и инсталлятор ------------------------------------------
+- name: Клонирование репозитория pg_expecto
+  become_user: "{{ pg_expecto_superuser }}"
+  ansible.builtin.git:
+    repo: "{{ pg_expecto_repo_url }}"
+    version: "{{ pg_expecto_repo_version }}"
+    dest: "{{ pg_expecto_src_dir }}"
+    depth: 1
+    force: true
+
+- name: Копирование инсталлятора в каталог установки
+  ansible.builtin.copy:
+    src: "{{ pg_expecto_src_dir }}/pg_expecto_install.sh"
+    dest: "{{ pg_expecto_install_dir }}/pg_expecto_install.sh"
+    remote_src: true
+    owner: "{{ pg_expecto_superuser }}"
+    group: "{{ pg_expecto_superuser_group }}"
+    mode: "0750"
+
+# Инсталлятор копирует файлы через cp -n и пересоздаёт БД:
+# при переустановке старое содержимое нужно убрать
+- name: Очистка sh/ и sql/ при переустановке
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ pg_expecto_install_dir }}/sh"
+    - "{{ pg_expecto_install_dir }}/sql"
+  when: pg_expecto_reinstall | bool
+
+- name: Проверка наличия expecto_db
+  community.postgresql.postgresql_query:
+    query: "SELECT 1 AS one FROM pg_database WHERE datname = '{{ pg_expecto_db }}'"
+  become_user: "{{ pg_expecto_superuser }}"
+  register: expecto_db_state
+  failed_when: false
+
+# Инсталлятор деструктивен (DROP DATABASE), поэтому запускаем
+# только при первичной установке или при явном pg_expecto_reinstall: true
+- name: Запуск инсталлятора pg_expecto
+  ansible.builtin.command:
+    cmd: ./pg_expecto_install.sh
+    chdir: "{{ pg_expecto_install_dir }}"
+  become_user: "{{ pg_expecto_superuser }}"
+  when: pg_expecto_reinstall | bool or (expecto_db_state.query_result | length == 0)
+  changed_when: true
+
+# --- 5. Безопасность ------------------------------------------------------
+# Инсталлятор ставит пароль ChangeAfterInstall — заменяем до записи .pgpass
+- name: Смена пароля роли expecto_user
+  community.postgresql.postgresql_query:
+    query: "ALTER ROLE {{ pg_expecto_role }} PASSWORD %(pwd)s"
+    named_args:
+      pwd: "{{ pg_expecto_password }}"
+  become_user: "{{ pg_expecto_superuser }}"
+  no_log: true
+  when: pg_expecto_password != 'ChangeAfterInstall'
+
+- name: Файл .pgpass пользователя postgres
+  ansible.builtin.template:
+    src: pgpass.j2
+    dest: "/home/{{ pg_expecto_superuser }}/.pgpass"
+    owner: "{{ pg_expecto_superuser }}"
+    group: "{{ pg_expecto_superuser_group }}"
+    mode: "0600"
+  no_log: true
+
+# --- 6. Автозапуск --------------------------------------------------------
+- name: Задания cron пользователя postgres
+  community.general.cron:
+    user: "{{ pg_expecto_superuser }}"
+    name: "{{ item.name }}"
+    minute: "*"
+    job: "{{ item.job }}"
+  loop: "{{ pg_expecto_cron_jobs }}"
+  when: pg_expecto_manage_cron | bool

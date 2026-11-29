@@ -111,10 +111,14 @@
 
 # --- 6. Автозапуск --------------------------------------------------------
 - name: Задания cron пользователя postgres
-  community.general.cron:
-    user: "{{ pg_expecto_superuser }}"
+  ansible.builtin.cron:
     name: "{{ item.name }}"
-    minute: "*"
     job: "{{ item.job }}"
+    user: "{{ pg_expecto_superuser }}"
+    special_time: "{{ item.special_time | default(omit) }}"
+    minute: "{{ item.minute | default(omit) }}"
+    hour: "{{ item.hour | default(omit) }}"
+    state: present
   loop: "{{ pg_expecto_cron_jobs }}"
   when: pg_expecto_manage_cron | bool
+

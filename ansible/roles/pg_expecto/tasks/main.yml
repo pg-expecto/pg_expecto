@@ -74,10 +74,13 @@
 
 - name: Проверка наличия expecto_db
   community.postgresql.postgresql_query:
+    login_db: postgres
     query: "SELECT 1 AS one FROM pg_database WHERE datname = '{{ pg_expecto_db }}'"
   become_user: "{{ pg_expecto_superuser }}"
   register: expecto_db_state
   failed_when: false
+
+  
 # --- .pgpass до инсталлятора ------------------------------------------------
 # Инсталлятор читает /var/lib/postgresql/.pgpass при старте и создаёт
 # expecto_user с паролем ChangeAfterInstall. Файл должен существовать и быть
@@ -108,11 +111,14 @@
     cmd: ./pg_expecto_install.sh
     chdir: "{{ pg_expecto_install_dir }}"
   become_user: "{{ pg_expecto_superuser }}"
-  when: pg_expecto_reinstall | bool or (expecto_db_state.query_result | length == 0)
+  when: pg_expecto_reinstall | bool or (expecto_db_state.query_result | default([]) | length == 0)
   changed_when: true
 
+
 # --- 5. Безопасность ------------------------------------------------------
-# Инсталлятор ставит пароль ChangeAfterInstall — заменяем до записи .pgpass
+# Инсталлятор создал expecto_user с паролем ChangeAfterInstall (и записал
+# его в .pgpass в блоке выше) — заменяем на реальный секрет и перезаписываем
+# .pgpass, чтобы cron-задания работали с актуальным паролем
 - name: Смена пароля роли expecto_user
   community.postgresql.postgresql_query:
     query:

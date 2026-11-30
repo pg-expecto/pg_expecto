@@ -1,6 +1,7 @@
 ---
 - name: Путь к pg_hba.conf
   community.postgresql.postgresql_query:
+    login_db: postgres
     query: "SHOW hba_file"
   become_user: "{{ pg_expecto_superuser }}"
   register: pg_expecto_hba_file_query
@@ -11,9 +12,10 @@
 
 # --- Параметры, меняющие поведение только после перезагрузки конфигурации
 - name: Настройка параметров PostgreSQL (reload)
-  community.postgresql.postgresql_set:
-    name: "{{ item.key }}"
+  community.postgresql.postgresql_alter_system:
+    param: "{{ item.key }}"
     value: "{{ item.value }}"
+    login_db: postgres
     login_user: "{{ pg_expecto_superuser }}"
   become_user: "{{ pg_expecto_superuser }}"
   loop: "{{ pg_expecto_postgresql_params_reload | dict2items }}"
@@ -22,9 +24,10 @@
 
 # --- logging_collector: нужен рестарт кластера
 - name: Настройка logging_collector (restart)
-  community.postgresql.postgresql_set:
-    name: "{{ item.key }}"
+  community.postgresql.postgresql_alter_system:
+    param: "{{ item.key }}"
     value: "{{ item.value }}"
+    login_db: postgres
     login_user: "{{ pg_expecto_superuser }}"
   become_user: "{{ pg_expecto_superuser }}"
   loop: "{{ pg_expecto_postgresql_params_restart | dict2items }}"
@@ -34,6 +37,7 @@
 # --- shared_preload_libraries: порядок библиотек важен (README проекта)
 - name: Текущий shared_preload_libraries
   community.postgresql.postgresql_query:
+    login_db: postgres
     query: "SHOW shared_preload_libraries"
   become_user: "{{ pg_expecto_superuser }}"
   register: pg_expecto_preload_current
@@ -46,11 +50,12 @@
            | split(',') | map('trim') | select('!=', '') | list) }}
 
 - name: Добавить библиотеки в shared_preload_libraries
-  community.postgresql.postgresql_set:
-    name: shared_preload_libraries
+  community.postgresql.postgresql_alter_system:
+    param: shared_preload_libraries
     value: "{{ (pg_expecto_preload_current.query_result[0].shared_preload_libraries
                 | split(',') | map('trim') | select('!=', '') | list)
-               | union(pg_expecto_preload_to_add) }}"
+               | union(pg_expecto_preload_to_add) | join(',') }}"
+    login_db: postgres
     login_user: "{{ pg_expecto_superuser }}"
   become_user: "{{ pg_expecto_superuser }}"
   when:

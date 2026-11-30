@@ -23,7 +23,11 @@ pg_expecto_port: 5432
 pg_expecto_db: expecto_db
 pg_expecto_test_db: pgbench_db
 pg_expecto_role: expecto_user
-pg_expecto_password: ChangeAfterInstall      # в production — vault-шифровать!
+# Реальный пароль приходит из AWX credential (инжектор → extra var).
+# Fallback на заглушку: без credential роль не сломается,
+# но смену пароля корректно пропустит (маркер-заглушка)
+pg_expecto_password: "{{ vault_pg_expecto_password | default('ChangeAfterInstall') }}"
+vault_pg_expecto_password: ChangeAfterInstall
 pg_expecto_hba_method: scram-sha-256
 
 # Проверки перед инсталляцией

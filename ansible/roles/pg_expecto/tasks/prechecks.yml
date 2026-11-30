@@ -33,9 +33,19 @@
     query: >-
       SELECT string_agg(name, ', ') AS found
       FROM pg_available_extensions
-      WHERE name = ANY(ARRAY[{{ pg_expecto_required_extensions | map('quote') | join(', ') }}])
+      WHERE name = ANY(ARRAY['{{ pg_expecto_required_extensions | join("','") }}'])
   become_user: "{{ pg_expecto_superuser }}"
-  register: pg_expecto_exts_available
+  register: ext_check
+  changed_when: false
+
+- name: Отчёт о недостающих расширениях
+  ansible.builtin.fail:
+    msg: "Отсутствуют расширения: {{ pg_expecto_required_extensions | difference(ext_check.query_results[0][0].found | default('', true) | split(', ')) | join(', ') }}"
+  when: >
+    pg_expecto_required_extensions
+    | difference(ext_check.query_results[0][0].found | default('', true) | split(', '))
+    | length > 0
+
 
 - name: Отчёт об отсутствии библиотек расширений
   ansible.builtin.fail:

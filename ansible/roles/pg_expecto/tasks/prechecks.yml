@@ -30,7 +30,7 @@
 
 - name: Проверка доступности расширений pg_stat_statements и pg_wait_sampling
   community.postgresql.postgresql_query:
-    db: postgres
+    login_db: postgres
     query: >-
       SELECT string_agg(name, ', ') AS found
       FROM pg_available_extensions

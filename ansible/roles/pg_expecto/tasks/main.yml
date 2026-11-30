@@ -93,21 +93,29 @@
 # Инсталлятор ставит пароль ChangeAfterInstall — заменяем до записи .pgpass
 - name: Смена пароля роли expecto_user
   community.postgresql.postgresql_query:
-    query: "ALTER ROLE {{ pg_expecto_role }} PASSWORD %(pwd)s"
+    query:
+      - "SET password_encryption = '{{ pg_expecto_hba_method }}'"
+      - "ALTER ROLE {{ pg_expecto_role }} PASSWORD %(pwd)s"
     named_args:
       pwd: "{{ pg_expecto_password }}"
   become_user: "{{ pg_expecto_superuser }}"
   no_log: true
   when: pg_expecto_password != 'ChangeAfterInstall'
 
+- name: Определить домашний каталог суперпользователя
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ pg_expecto_superuser }}"
+
 - name: Файл .pgpass пользователя postgres
   ansible.builtin.template:
     src: pgpass.j2
-    dest: "/home/{{ pg_expecto_superuser }}/.pgpass"
+    dest: "{{ ansible_facts.getent_passwd[pg_expecto_superuser][4] }}/.pgpass"
     owner: "{{ pg_expecto_superuser }}"
     group: "{{ pg_expecto_superuser_group }}"
     mode: "0600"
   no_log: true
+
 
 # --- 6. Автозапуск --------------------------------------------------------
 - name: Задания cron пользователя postgres

@@ -48,6 +48,9 @@ pg_expecto_postgresql_params_reload:
   log_truncate_on_rotation: "on"
   password_encryption: scram-sha-256         # гарантирует scram-хеш при ALTER ROLE
 
+# Требование проекта: порядок библиотек в shared_preload_libraries важен
+pg_expecto_shared_preload_libraries: "pg_stat_statements, pg_wait_sampling"
+
 # Параметры, требующие рестарта кластера
 pg_expecto_postgresql_params_restart:
   logging_collector: "on"

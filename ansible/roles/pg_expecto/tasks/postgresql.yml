@@ -71,3 +71,20 @@
     - 127.0.0.1/32
     - ::1/128
   notify: Reload postgresql
+
+# --- Локальные подключения: пароль вместо peer ------------------------------
+# Инсталлятор и cron-скрипты pg_expecto подключаются по unix-сокету под
+# expecto_user; строка "local all all peer" даёт FATAL: Peer authentication.
+# Метод меняем in place (state: present обновляет существующую строку):
+# postgres сохраняет peer через строку "local all postgres peer",
+# остальные локальные подключения переходят на scram-sha-256 + .pgpass
+- name: Локальная аутентификация по паролю (кроме postgres)
+  community.postgresql.postgresql_pg_hba:
+    dest: "{{ pg_expecto_hba_file }}"
+    contype: local
+    users: all
+    databases: all
+    method: "{{ pg_expecto_hba_method }}"
+    state: present
+  notify: Reload postgresql
+

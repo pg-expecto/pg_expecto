@@ -30,6 +30,7 @@
 
 - name: Проверка доступности расширений pg_stat_statements и pg_wait_sampling
   community.postgresql.postgresql_query:
+    db: postgres
     query: >-
       SELECT string_agg(name, ', ') AS found
       FROM pg_available_extensions
@@ -40,10 +41,10 @@
 
 - name: Отчёт о недостающих расширениях
   ansible.builtin.fail:
-    msg: "Отсутствуют расширения: {{ pg_expecto_required_extensions | difference(ext_check.query_results[0][0].found | default('', true) | split(', ')) | join(', ') }}"
+    msg: "Отсутствуют расширения: {{ pg_expecto_required_extensions | difference(ext_check.query_result[0].found | split(', ')) | join(', ') }}"
   when: >
     pg_expecto_required_extensions
-    | difference(ext_check.query_results[0][0].found | default('', true) | split(', '))
+    | difference(ext_check.query_result[0].found | split(', '))
     | length > 0
 
 

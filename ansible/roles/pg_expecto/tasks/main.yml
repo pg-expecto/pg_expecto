@@ -78,6 +78,28 @@
   become_user: "{{ pg_expecto_superuser }}"
   register: expecto_db_state
   failed_when: false
+# --- .pgpass до инсталлятора ------------------------------------------------
+# Инсталлятор читает /var/lib/postgresql/.pgpass при старте и создаёт
+# expecto_user с паролем ChangeAfterInstall. Файл должен существовать и быть
+# с правами 0600 ДО его запуска (иначе rc=2: "cat: .pgpass: No such file or
+# directory" и warning про group/world access). После инсталлятора секция
+# "Безопасность" перезапишет файл уже с реальным паролем.
+- name: Определить домашний каталог суперпользователя
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ pg_expecto_superuser }}"
+
+- name: Файл .pgpass (пароль по умолчанию ChangeAfterInstall, до смены пароля)
+  ansible.builtin.template:
+    src: pgpass.j2
+    dest: "{{ ansible_facts.getent_passwd[pg_expecto_superuser][4] }}/.pgpass"
+    owner: "{{ pg_expecto_superuser }}"
+    group: "{{ pg_expecto_superuser_group }}"
+    mode: "0600"
+  no_log: true
+  vars:
+    pg_expecto_password: ChangeAfterInstall
+
 
 # Инсталлятор деструктивен (DROP DATABASE), поэтому запускаем
 # только при первичной установке или при явном pg_expecto_reinstall: true

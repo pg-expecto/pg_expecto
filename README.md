@@ -60,8 +60,19 @@ shared_preload_libraries = 'pg_stat_statements, pg_wait_sampling'
    `chmod 750 pg_expecto_install.sh`
 7. Запустить инсталлятор:  
    `./pg_expecto_install.sh`
- 
-   
+
+## Автоматическая установка (Ansible-роль)
+
+Роль `ansible/roles/pg_expecto` автоматизирует установку целиком: системные пакеты, предпроверки, каталоги, конфигурацию PostgreSQL (включая порядок `shared_preload_libraries`, pg_hba и логирование), запуск инсталлятора, доставку пароля (vault/credential) и задания cron.
+
+Минимальный запуск без AWX:
+
+```bash
+ansible-playbook -i inventory ansible/playbook.yml
+```
+
+Подробная инструкция – подготовка окружения, запуск через AWX (credential для пароля), переменные роли, контрольный список проверок и таблица типовых ошибок – в [описании роли](https://github.com/pg-expecto/pg_expecto/blob/main/ansible/readme.md).
+
 ## Мониторинг работоспособности pg_expecto
 
 Для просмотра лога работы используйте команду:
@@ -91,4 +102,3 @@ tail -f /postgres/pg_expecto/sh/pg_expecto.log
 Начиная с версии 8.0, проект `pg_expecto` распространяется под лицензией [Apache License 2.0](LICENSE).  
 Предыдущие версии (до 12.04.2026) доступны под лицензией MIT.  
 Полный текст лицензии находится в файле [LICENSE](LICENSE) в корне репозитория.
-

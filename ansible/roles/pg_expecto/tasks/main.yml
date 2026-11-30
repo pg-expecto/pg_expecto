@@ -1,6 +1,6 @@
 ---
 # --- 1. Системные пакеты -------------------------------------------------
-- name: Установка системных пакетов (git, zip, sysstat)
+- name: Установка системных пакетов (git, zip, sysstat, gawk)
   ansible.builtin.package:
     name: "{{ pg_expecto_os_packages }}"
     state: present
@@ -80,7 +80,7 @@
   register: expecto_db_state
   failed_when: false
 
-  
+
 # --- .pgpass до инсталлятора ------------------------------------------------
 # Инсталлятор читает /var/lib/postgresql/.pgpass при старте и создаёт
 # expecto_user с паролем ChangeAfterInstall. Файл должен существовать и быть
@@ -157,5 +157,3 @@
     state: present
   loop: "{{ pg_expecto_cron_jobs }}"
   when: pg_expecto_manage_cron | bool
-
-

@@ -7,11 +7,14 @@ pg_expecto_install_dir: /postgres/pg_expecto
 pg_expecto_reports_dir: /tmp/pg_expecto_reports
 pg_expecto_log_dir: /log/pg_log              # log_directory из требований
 
-# Системные пакеты (sysstat содержит vmstat и iostat)
+# Системные пакеты (sysstat содержит vmstat и iostat;
+# gawk нужен скриптам pg_expecto — vmstat-блок использует asort,
+# которая есть только в GNU awk, а не в mawk по умолчанию)
 pg_expecto_os_packages:
   - git
   - zip
   - sysstat
+  - gawk
 
 # PostgreSQL
 pg_expecto_superuser: postgres

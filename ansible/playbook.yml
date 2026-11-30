@@ -1,6 +1,7 @@
+---
 - hosts: pg_expecto_hosts
   become: true
   roles:
     - role: pg_expecto
       vars:
-        pg_expecto_password: "{{ vault_pg_expecto_password }}"
+        pg_expecto_password: "{{ vault_pg_expecto_password | default('ChangeAfterInstall') }}"

@@ -46,6 +46,7 @@ pg_expecto_postgresql_params_reload:
   log_rotation_age: "1d"
   log_line_prefix: "%m| %d| %a| %u| %h| %p| %e| "
   log_truncate_on_rotation: "on"
+  password_encryption: scram-sha-256         # гарантирует scram-хеш при ALTER ROLE
 
 # Параметры, требующие рестарта кластера
 pg_expecto_postgresql_params_restart:
@@ -58,6 +59,8 @@ pg_expecto_cron_jobs:
     job: "{{ pg_expecto_install_dir }}/sh/pg_expecto.sh"
   - name: pg_expecto_load_test
     job: "{{ pg_expecto_install_dir }}/sh/load_test/load_test.sh"
+    special_time: daily                      # TODO: сверить расписание с требованиями pg_expecto;
+                                             # без поля задание ставится на каждую минуту
 
 # Переустановка (инсталлятор пересоздаёт expecto_db и pgbench_db!)
 pg_expecto_reinstall: false

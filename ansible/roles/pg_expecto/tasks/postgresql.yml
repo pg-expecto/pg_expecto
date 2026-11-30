@@ -34,7 +34,7 @@
   notify: Restart postgresql
   when: pg_expecto_manage_pgconf | bool
 
-# --- shared_preload_libraries: порядок библиотек важен (README проекта)
+# --- shared_preload_libraries: фиксированный порядок (требование проекта) ---
 - name: Текущий shared_preload_libraries
   community.postgresql.postgresql_query:
     login_db: postgres
@@ -42,26 +42,20 @@
   become_user: "{{ pg_expecto_superuser }}"
   register: pg_expecto_preload_current
 
-- name: Вычислить недостающие библиотеки
-  ansible.builtin.set_fact:
-    pg_expecto_preload_to_add: >-
-      {{ pg_expecto_required_extensions | difference(
-           pg_expecto_preload_current.query_result[0].shared_preload_libraries
-           | split(',') | map('trim') | select('!=', '') | list) }}
-
-- name: Добавить библиотеки в shared_preload_libraries
+- name: Привести shared_preload_libraries к требуемому значению
   community.postgresql.postgresql_alter_system:
     param: shared_preload_libraries
-    value: "{{ (pg_expecto_preload_current.query_result[0].shared_preload_libraries
-                | split(',') | map('trim') | select('!=', '') | list)
-               | union(pg_expecto_preload_to_add) | join(',') }}"
+    value: "{{ pg_expecto_shared_preload_libraries }}"
     login_db: postgres
     login_user: "{{ pg_expecto_superuser }}"
   become_user: "{{ pg_expecto_superuser }}"
   when:
     - pg_expecto_manage_pgconf | bool
-    - pg_expecto_preload_to_add | length > 0
+    - >-
+      (pg_expecto_preload_current.query_result[0].shared_preload_libraries
+       | split(',') | map('trim') | join(', ')) != pg_expecto_shared_preload_libraries
   notify: Restart postgresql
+
 
 # --- pg_hba.conf: доступ expecto_user к обоим базам по loopback
 - name: Записи pg_hba.conf для expecto_user

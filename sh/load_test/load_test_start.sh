@@ -39,6 +39,8 @@ then
 fi
 }
 
+export PATH="/usr/lib/postgresql/18/bin:$PATH"
+
 script=$(readlink -f $0)
 #current_path=`dirname $script`
 current_path='/postgres/pg_expecto/sh/load_test'

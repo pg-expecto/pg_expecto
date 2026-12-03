@@ -16,8 +16,19 @@
 ########################################################################################################
 # pg_expecto.sh
 # Корневой скрипт 
-# version 12.7.3 (markov_chain 24.2.2)
-# updated 02.11.2026
+# version 12.7.4 (markov_chain 24.2.2)
+# updated 03.12.2026
+#
+# ДЕФЕКТ 20 (после major upgrade 17 -> 18, первый полный прогон на новом кластере):
+# два вызова psql в секции «СБРОС СТАТИСТИКИ» не имели -U и подключались ролью
+# postgres по TCP (PGHOST=127.0.0.1). В .pgpass строки для роли postgres нет —
+# в cron psql подвисал на промпте пароля без TTY (или падал с fe_sendauth:
+# no password supplied), и скрипт обрывался до секций VMSTAT/IOSTAT/Маркова.
+# ИСПРАВЛЕНО: сброс выполняется через unix-сокет (env -u PGHOST) с peer-аутентификацией:
+# ОС-пользователь postgres соответствует роли postgres, пароль не нужен.
+# Если для локальных соединений когда-нибудь откажутся от peer (переведут на scram),
+# сброс сломается тем же способом — тогда задать строку в ~postgres/.pgpass
+# (127.0.0.1:5432:expecto_db:postgres:*) или выдать гранты expecto_user.
 ########################################################################################################
 
  
@@ -53,6 +64,8 @@ fi
 # Подключение по TCP: в pg_hba.conf для сокета действует peer, который
 # при запуске от postgres с ролью expecto_user всегда отклоняет соединение.
 # Пароль для host-подключения берётся из ~postgres/.pgpass.
+# ИСКЛЮЧЕНИЕ: вызовы сброса статистики ниже выполняются с env -u PGHOST —
+# через unix-сокет под ролью postgres (peer), не по TCP.
 export PGHOST=127.0.0.1
 export PGPORT=5432
 
@@ -122,12 +135,14 @@ echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : OK : РАСЧЕТ СТАТИ
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : OK : СБРОС СТАТИСТИКИ  '
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : OK : СБРОС СТАТИСТИКИ  ' >> $LOG_FILE
 
-psql -d $expecto_db -Aqtc "SELECT pg_stat_statements_reset()" >> $LOG_FILE 2>$ERR_FILE
+# ДЕФЕКТ 20: сброс — под ролью postgres через unix-сокет (peer), без пароля.
+# env -u PGHOST снимает глобальный TCP-хост только для этих двух вызовов.
+env -u PGHOST psql -d $expecto_db -Aqtc "SELECT pg_stat_statements_reset()" >> $LOG_FILE 2>$ERR_FILE
 exit_code $? $LOG_FILE $ERR_FILE
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' OK : pg_stat_statements_reset  '
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' OK :  pg_stat_statements_reset  ' >> $LOG_FILE
 
-psql -d $expecto_db -Aqtc "SELECT pg_wait_sampling_reset_profile()" >> $LOG_FILE 2>$ERR_FILE
+env -u PGHOST psql -d $expecto_db -Aqtc "SELECT pg_wait_sampling_reset_profile()" >> $LOG_FILE 2>$ERR_FILE
 exit_code $? $LOG_FILE $ERR_FILE
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' OK : pg_wait_sampling_reset_profile  '
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' OK :  pg_wait_sampling_reset_profile  ' >> $LOG_FILE
@@ -332,6 +347,4 @@ rm /postgres/pg_expecto/PG_EXPECTO_IN_PROGRESS
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : OK : FINISH '
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : OK : FINISH '>> $LOG_FILE
 
-exit 0 
-
-
+exit 0

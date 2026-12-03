@@ -50,6 +50,11 @@ then
 fi
 #################################################
 
+# Подключение по TCP: в pg_hba.conf для сокета действует peer, который
+# при запуске от postgres с ролью expecto_user всегда отклоняет соединение.
+# Пароль для host-подключения берётся из ~postgres/.pgpass.
+export PGHOST=127.0.0.1
+export PGPORT=5432
 
 script=$(readlink -f $0)
 current_path=`dirname $script`

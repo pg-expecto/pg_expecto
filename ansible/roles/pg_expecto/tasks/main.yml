@@ -43,14 +43,14 @@
   ansible.builtin.meta: flush_handlers
 
 # --- 4. Исходники и инсталлятор ------------------------------------------
-#- name: Клонирование репозитория pg_expecto
-#  become_user: "{{ pg_expecto_superuser }}"
-#  ansible.builtin.git:
-#    repo: "{{ pg_expecto_repo_url }}"
-#    version: "{{ pg_expecto_repo_version }}"
-#    dest: "{{ pg_expecto_src_dir }}"
-#    depth: 1
-#    force: true
+- name: Клонирование репозитория pg_expecto
+  become_user: "{{ pg_expecto_superuser }}"
+  ansible.builtin.git:
+    repo: "{{ pg_expecto_repo_url }}"
+    version: "{{ pg_expecto_repo_version }}"
+    dest: "{{ pg_expecto_src_dir }}"
+    depth: 1
+    force: true
 
 - name: Копирование инсталлятора в каталог установки
   ansible.builtin.copy:

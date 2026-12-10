@@ -134,11 +134,28 @@
   vars:
     pg_expecto_password: "{{ pg_expecto_pgpass_password }}"
 
+# FIX: при переустановке хэш пароля expecto_user мог остаться в md5 (с установки
+# до перехода на scram), а pg_hba.conf уже требует scram-sha-256 — сервер
+# отклоняет подключения ("password authentication failed"), и инсталлятор падает
+# на заполнении репозитория. Пересоздаём хэш в актуальном формате ДО инсталлятора;
+# при первичной установке роли ещё нет — её создаст инсталлятор с заглушкой,
+# а смену пароля выполнит существующая задача в разделе 5.
+- name: Привести хэш пароля expecto_user к scram-sha-256
+  community.postgresql.postgresql_query:
+    login_db: postgres
+    query:
+      - "SET password_encryption = '{{ pg_expecto_hba_method }}'"
+      - "ALTER ROLE {{ pg_expecto_role }} PASSWORD %(pwd)s"
+    named_args:
+      pwd: "{{ pg_expecto_password }}"
+  become_user: "{{ pg_expecto_superuser }}"
+  no_log: true
+  when:
+    - pg_expecto_reinstall | bool
+    - pg_expecto_password != 'ChangeAfterInstall'
+
 # Инсталлятор деструктивен (DROP DATABASE), поэтому запускаем
 # только при первичной установке или при явном pg_expecto_reinstall: true
-# FIX: 1) PGPASSWORD в окружении — инсталлятор не остаётся без пароля, если
-# читает его не из .pgpass; 2) async/poll — зависание больше не длится часами,
-# задача отпадёт по таймауту с внятной ошибкой.
 - name: Запуск инсталлятора pg_expecto
   ansible.builtin.command:
     cmd: timeout 900 ./pg_expecto_install.sh    # FIX: timeout из coreutils —

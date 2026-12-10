@@ -1,4 +1,6 @@
-127.0.0.1:{{ pg_expecto_port }}:{{ pg_expecto_db }}:{{ pg_expecto_role }}:{{ pg_expecto_password }}
-localhost:{{ pg_expecto_port }}:{{ pg_expecto_db }}:{{ pg_expecto_role }}:{{ pg_expecto_password }}
-127.0.0.1:{{ pg_expecto_port }}:{{ pg_expecto_test_db }}:{{ pg_expecto_role }}:{{ pg_expecto_password }}
-localhost:{{ pg_expecto_port }}:{{ pg_expecto_test_db }}:{{ pg_expecto_role }}:{{ pg_expecto_password }}
+{#- FIX: экранирование : и \ в пароле (формат .pgpass строгий, иначе строка
+    разваливается) и wildcard по базе — покрыты подключения expecto_user к любой
+    базе, включая postgres; права ограничивает pg_hba.conf -#}
+{%- set pgpass_pwd = pg_expecto_password | regex_replace('\\', '\\\\') | regex_replace(':', '\\:') -%}
+127.0.0.1:{{ pg_expecto_port }}:*:{{ pg_expecto_role }}:{{ pgpass_pwd }}
+localhost:{{ pg_expecto_port }}:*:{{ pg_expecto_role }}:{{ pgpass_pwd }}

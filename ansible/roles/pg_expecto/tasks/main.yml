@@ -140,12 +140,16 @@
 # на заполнении репозитория. Пересоздаём хэш в актуальном формате ДО инсталлятора;
 # при первичной установке роли ещё нет — её создаст инсталлятор с заглушкой,
 # а смену пароля выполнит существующая задача в разделе 5.
+# FIX: postgresql_query не принимает named_args при query-списке — модуль
+# отсекает такую комбинацию до исполнения (fail с changed: false под no_log).
+# Объединяем в одну строку: SET и ALTER ROLE в одном запросе, named_args
+# применяются к плейсхолдеру как обычно.
 - name: Привести хэш пароля expecto_user к scram-sha-256
   community.postgresql.postgresql_query:
     login_db: postgres
-    query:
-      - "SET password_encryption = '{{ pg_expecto_hba_method }}'"
-      - "ALTER ROLE {{ pg_expecto_role }} PASSWORD %(pwd)s"
+    query: >-
+      SET password_encryption = '{{ pg_expecto_hba_method }}';
+      ALTER ROLE {{ pg_expecto_role }} PASSWORD %(pwd)s
     named_args:
       pwd: "{{ pg_expecto_password }}"
   become_user: "{{ pg_expecto_superuser }}"
@@ -153,6 +157,7 @@
   when:
     - pg_expecto_reinstall | bool
     - pg_expecto_password != 'ChangeAfterInstall'
+
 
 # Инсталлятор деструктивен (DROP DATABASE), поэтому запускаем
 # только при первичной установке или при явном pg_expecto_reinstall: true
@@ -175,16 +180,18 @@
 # .pgpass, чтобы cron-задания работали с актуальным паролем.
 # При переустановке роль expecto_user уже имеет реальный пароль — ALTER ROLE
 # переустановит хэш в актуальном формате password_encryption (scram-sha-256).
+# FIX: та же причина, что и в задаче выше — query-список несовместим с named_args
 - name: Смена пароля роли expecto_user
   community.postgresql.postgresql_query:
-    query:
-      - "SET password_encryption = '{{ pg_expecto_hba_method }}'"
-      - "ALTER ROLE {{ pg_expecto_role }} PASSWORD %(pwd)s"
+    query: >-
+      SET password_encryption = '{{ pg_expecto_hba_method }}';
+      ALTER ROLE {{ pg_expecto_role }} PASSWORD %(pwd)s
     named_args:
       pwd: "{{ pg_expecto_password }}"
   become_user: "{{ pg_expecto_superuser }}"
   no_log: true
   when: pg_expecto_password != 'ChangeAfterInstall'
+
 
 - name: Определить домашний каталог суперпользователя
   ansible.builtin.getent:

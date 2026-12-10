@@ -95,10 +95,12 @@
 # FIX: cron-сборщики pg_expecto каждые 60 секунд создают соединения с expecto_db
 # и могут держать её открытой в момент DROP DATABASE в инсталляторе.
 # Снимаем задания cron на время инсталляции; раздел 6 восстановит их в конце.
+# FIX: cron_file — работаем в /etc/cron.d/pg_expecto вместо crontab пользователя
 - name: Отключить cron-задания pg_expecto на время инсталляции
   ansible.builtin.cron:
     name: "{{ item.name }}"
     user: "{{ pg_expecto_superuser }}"
+    cron_file: pg_expecto
     state: absent
   loop: "{{ pg_expecto_cron_jobs }}"
   when: pg_expecto_manage_cron | bool
@@ -182,12 +184,36 @@
   no_log: true
 
 # --- 6. Автозапуск --------------------------------------------------------
-# FIX: cron-задания, снятые перед инсталляцией, восстанавливаются здесь
-- name: Задания cron пользователя postgres
+# FIX: cron переведён в /etc/cron.d/pg_expecto (cron_file). Запись отдельного
+# файла атомарна — гонки при параллельных прогонах AWX не повреждают
+# расписание. Старые записи в crontab postgres (включая осиротевшие строки
+# после гонки заданий 785/793) удаляются однократно и идемпотентно.
+
+- name: Удалить устаревшие именованные задания из crontab postgres
+  ansible.builtin.cron:
+    name: "{{ item.name }}"
+    user: "{{ pg_expecto_superuser }}"
+    state: absent
+  loop: "{{ pg_expecto_cron_jobs }}"
+  when: pg_expecto_manage_cron | bool
+
+- name: Убедиться, что в crontab postgres не осталось строк pg_expecto
+  ansible.builtin.shell: |
+    set -o pipefail
+    if crontab -l -u {{ pg_expecto_superuser }} 2>/dev/null | grep -q pg_expecto; then
+      crontab -l -u {{ pg_expecto_superuser }} | grep -v pg_expecto | crontab -u {{ pg_expecto_superuser }} -
+      echo cleaned
+    fi
+  register: pg_expecto_crontab_cleanup
+  changed_when: "'cleaned' in pg_expecto_crontab_cleanup.stdout | default('')"
+  when: pg_expecto_manage_cron | bool
+
+- name: Задания cron pg_expecto (файл /etc/cron.d/pg_expecto)
   ansible.builtin.cron:
     name: "{{ item.name }}"
     job: "{{ item.job }}"
     user: "{{ pg_expecto_superuser }}"
+    cron_file: pg_expecto
     special_time: "{{ item.special_time | default(omit) }}"
     minute: "{{ item.minute | default(omit) }}"
     hour: "{{ item.hour | default(omit) }}"

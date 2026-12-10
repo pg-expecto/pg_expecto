@@ -1,6 +1,8 @@
 {#- FIX: экранирование : и \ в пароле (формат .pgpass строгий, иначе строка
     разваливается) и wildcard по базе — покрыты подключения expecto_user к любой
-    базе, включая postgres; права ограничивает pg_hba.conf -#}
-{%- set pgpass_pwd = pg_expecto_password | regex_replace('\\', '\\\\') | regex_replace(':', '\\:') -%}
+    базе, включая postgres; права ограничивает pg_hba.conf.
+    replace вместо regex_replace: обычная замена без regex-интерпретации
+    replacement (regex-вариант не удваивал backslash — проверено). -#}
+{%- set pgpass_pwd = pg_expecto_password | replace('\\', '\\\\') | replace(':', '\\:') -%}
 127.0.0.1:{{ pg_expecto_port }}:*:{{ pg_expecto_role }}:{{ pgpass_pwd }}
 localhost:{{ pg_expecto_port }}:*:{{ pg_expecto_role }}:{{ pgpass_pwd }}

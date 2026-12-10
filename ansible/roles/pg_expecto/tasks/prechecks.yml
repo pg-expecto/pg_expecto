@@ -19,6 +19,7 @@
 
 - name: Проверка версии PostgreSQL (требуется 12+)
   community.postgresql.postgresql_query:
+    login_db: postgres
     query: "SELECT current_setting('server_version_num')::int AS ver"
   become_user: "{{ pg_expecto_superuser }}"
   register: pg_expecto_pg_version
@@ -41,26 +42,56 @@
 
 - name: Отчёт о недостающих расширениях
   ansible.builtin.fail:
-    msg: "Отсутствуют расширения: {{ pg_expecto_required_extensions | difference(ext_check.query_result[0].found | split(', ')) | join(', ') }}"
+    msg: "Отсутствуют расширения: {{ pg_expecto_required_extensions | difference(ext_check.query_result[0].found | default('', true) | split(', ') | select('!=', '') | list) | join(', ') }}"
   when: >
     pg_expecto_required_extensions
-    | difference(ext_check.query_result[0].found | split(', '))
+    | difference(ext_check.query_result[0].found | default('', true) | split(', ') | select('!=', '') | list)
     | length > 0
 
+# Расширение может числиться в pg_available_extensions (по control-файлу),
+# но не иметь самой библиотеки .so в pkglibdir — проверяем файлы напрямую
+- name: Определить каталог библиотек PostgreSQL
+  ansible.builtin.command:
+    cmd: pg_config --pkglibdir
+  register: pg_expecto_pkglibdir
+  changed_when: false
+  failed_when: false
+
+- name: Проверка наличия библиотек расширений (.so)
+  ansible.builtin.stat:
+    path: "{{ pg_expecto_pkglibdir.stdout }}/{{ item }}.so"
+  loop: "{{ pg_expecto_required_extensions }}"
+  register: pg_expecto_so_files
+  when: pg_expecto_pkglibdir.rc == 0
 
 - name: Отчёт об отсутствии библиотек расширений
   ansible.builtin.fail:
     msg: >-
-      Не найдены библиотеки расширений: {{ pg_expecto_required_extensions | difference(
-        pg_expecto_exts_available.query_result[0].found | default('', true) | split(', ') | select('!=', '') | list) | join(', ') }}.
+      Не найдены библиотеки расширений: {{ pg_expecto_missing_libs | join(', ') }}.
       pg_wait_sampling не входит в contrib: потребуется сборка из исходников
       или пакеты из репозитория Postgres Pro.
-  when: (pg_expecto_exts_available.query_result[0].found | default('', true) | split(', ') | select('!=', '') | list)
-        | difference(pg_expecto_required_extensions) | length > 0
+  vars:
+    pg_expecto_missing_libs: >-
+      {{ pg_expecto_required_extensions | difference(
+           pg_expecto_so_files.results
+           | selectattr('skipped', 'undefined')
+           | selectattr('stat.exists', 'equalto', true)
+           | map(attribute='item') | list) }}
+  when:
+    - pg_expecto_pkglibdir.rc == 0
+    - pg_expecto_missing_libs | length > 0
+
+- name: Предупреждение — каталог библиотек не определён
+  ansible.builtin.debug:
+    msg: >-
+      pg_config недоступен, проверку наличия .so-библиотек пропускаем.
+      Установите пакет с pg_config (например, libpq-dev / postgresql-server-dev).
+  when: pg_expecto_pkglibdir.rc != 0
 
 # Если роль не управляет конфигурацией — проверяем, что библиотеки уже подключены
 - name: Текущий shared_preload_libraries
   community.postgresql.postgresql_query:
+    login_db: postgres
     query: "SHOW shared_preload_libraries"
   become_user: "{{ pg_expecto_superuser }}"
   register: pg_expecto_preload_check

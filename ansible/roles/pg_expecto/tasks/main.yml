@@ -143,14 +143,15 @@
   ansible.builtin.command:
     cmd: ./pg_expecto_install.sh
     chdir: "{{ pg_expecto_install_dir }}"
+    timeout: 900                # FIX: таймаут на уровне модуля (async+become несовместимы)
   become_user: "{{ pg_expecto_superuser }}"
   when: pg_expecto_reinstall | bool or (expecto_db_state.query_result | default([]) | length == 0)
   changed_when: true
-  async: 900
-  poll: 30
   environment:
     PGPASSWORD: "{{ pg_expecto_pgpass_password }}"
-  no_log: true
+  # FIX: no_log снят — он скрыл причину отказа ("censored"); секретов в выводе
+  # этой задачи нет: cmd не содержит пароля, environment в результаты не попадает
+
 
 # --- 5. Безопасность ------------------------------------------------------
 # Инсталлятор создал expecto_user с паролем ChangeAfterInstall (и записал

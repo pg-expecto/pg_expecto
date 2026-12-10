@@ -141,9 +141,8 @@
 # задача отпадёт по таймауту с внятной ошибкой.
 - name: Запуск инсталлятора pg_expecto
   ansible.builtin.command:
-    cmd: ./pg_expecto_install.sh
-    chdir: "{{ pg_expecto_install_dir }}"
-    timeout: 900                # FIX: таймаут на уровне модуля (async+become несовместимы)
+    cmd: timeout 900 ./pg_expecto_install.sh    # FIX: timeout из coreutils —
+    chdir: "{{ pg_expecto_install_dir }}"       # параметр модуля требует ansible-core >= 2.14
   become_user: "{{ pg_expecto_superuser }}"
   when: pg_expecto_reinstall | bool or (expecto_db_state.query_result | default([]) | length == 0)
   changed_when: true

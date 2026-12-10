@@ -134,30 +134,33 @@
   vars:
     pg_expecto_password: "{{ pg_expecto_pgpass_password }}"
 
-# FIX: при переустановке хэш пароля expecto_user мог остаться в md5 (с установки
-# до перехода на scram), а pg_hba.conf уже требует scram-sha-256 — сервер
-# отклоняет подключения ("password authentication failed"), и инсталлятор падает
-# на заполнении репозитория. Пересоздаём хэш в актуальном формате ДО инсталлятора;
-# при первичной установке роли ещё нет — её создаст инсталлятор с заглушкой,
-# а смену пароля выполнит существующая задача в разделе 5.
-# FIX: postgresql_query падал на исполнении (jobs 822/827/836, changed: false,
-# no_log прятал причину). Переходим на postgresql_user: канонический модуль
-# смены пароля, есть во всех версиях коллекции, идемпотентен, ошибки не эхоят
-# пароль. Формат хэша возьмёт из password_encryption=scram-sha-256 (ALTER SYSTEM,
-# применён flush_handlers в разделе 3).
-- name: Привести хэш пароля expecto_user к scram-sha-256
-  community.postgresql.postgresql_user:
-    name: "{{ pg_expecto_role }}"
-    password: "{{ pg_expecto_password }}"
+# FIX (jobs 822/827/836 + диагностика 10.12): роль expecto_user в кластере
+# ОТСУТСТВОВАЛА — job 793 завис до её создания, «password authentication failed»
+# в .err инсталлятора было замаскированным "role does not exist" (PostgreSQL
+# скрывает несуществующие роли под auth-ошибкой). Поэтому: создаём роль при
+# отсутствии, затем задаём пароль. Подстановка :'pwd' не работает в -c
+# (проверено на psql 17) — только во входном потоке, поэтому heredoc.
+# Квотирование пароля делает psql, одинарные кавычки безопасны. Хэш — в формате
+# password_encryption=scram-sha-256 (ALTER SYSTEM, применён flush_handlers).
+# Прямой psql вместо модулей коллекции: их задачи падали с цензурированной
+# ошибкой (no_log) трижды подряд — от модуля здесь больше не зависим.
+- name: Создать роль expecto_user (если нет) и задать пароль scram-sha-256
+  ansible.builtin.shell: |
+    EXISTS=$(psql -X -tAc "SELECT 1 FROM pg_roles WHERE rolname='{{ pg_expecto_role }}'")
+    if [ "$EXISTS" != "1" ]; then
+      psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE {{ pg_expecto_role }} LOGIN"
+    fi
+    psql -X -v ON_ERROR_STOP=1 -v pwd="$PGX_PWD" <<'PSQL'
+    ALTER ROLE {{ pg_expecto_role }} PASSWORD :'pwd';
+    PSQL
+  environment:
+    PGX_PWD: "{{ pg_expecto_password }}"
   become_user: "{{ pg_expecto_superuser }}"
+  changed_when: true
   no_log: true
   when:
     - pg_expecto_reinstall | bool
     - pg_expecto_password != 'ChangeAfterInstall'
-
-
-
-
 
 # Инсталлятор деструктивен (DROP DATABASE), поэтому запускаем
 # только при первичной установке или при явном pg_expecto_reinstall: true
@@ -173,26 +176,28 @@
   # FIX: no_log снят — он скрыл причину отказа ("censored"); секретов в выводе
   # этой задачи нет: cmd не содержит пароля, environment в результаты не попадает
 
-
 # --- 5. Безопасность ------------------------------------------------------
 # Инсталлятор создал expecto_user с паролем ChangeAfterInstall (и записал
 # его в .pgpass в блоке выше) — заменяем на реальный секрет и перезаписываем
 # .pgpass, чтобы cron-задания работали с актуальным паролем.
-# При переустановке роль expecto_user уже имеет реальный пароль — ALTER ROLE
-# переустановит хэш в актуальном формате password_encryption (scram-sha-256).
-# FIX: postgresql_user вместо postgresql_query (см. задачу выше)
+# При переустановке роль уже создана задачей выше; эта задача сводит пароль
+# к единому значению и гарантирует scram-хэш (password_encryption=scram-sha-256
+# задан через ALTER SYSTEM в разделе 3).
+# FIX: прямой psql с heredoc по той же причине, что и в разделе 4
+# (подстановка :'pwd' не работает в -c — только во входном потоке)
 - name: Смена пароля роли expecto_user
-  community.postgresql.postgresql_user:
-    name: "{{ pg_expecto_role }}"
-    password: "{{ pg_expecto_password }}"
+  ansible.builtin.shell: |
+    psql -X -v ON_ERROR_STOP=1 -v pwd="$PGX_PWD" <<'PSQL'
+    ALTER ROLE {{ pg_expecto_role }} PASSWORD :'pwd';
+    PSQL
+  environment:
+    PGX_PWD: "{{ pg_expecto_password }}"
   become_user: "{{ pg_expecto_superuser }}"
+  changed_when: true
   no_log: true
   when: pg_expecto_password != 'ChangeAfterInstall'
 
-- name: Определить домашний каталог суперпользователя
-  ansible.builtin.getent:
-    database: passwd
-    key: "{{ pg_expecto_superuser }}"
+# FIX: дублирующийся getent удалён — факты уже получены в разделе 4
 
 - name: Файл .pgpass пользователя postgres
   ansible.builtin.template:
@@ -217,9 +222,11 @@
   loop: "{{ pg_expecto_cron_jobs }}"
   when: pg_expecto_manage_cron | bool
 
+# FIX: без "set -o pipefail" — /bin/sh на Debian это dash, опция pipefail
+# ему неизвестна и валила бы задачу при первом же запуске раздела 6.
+# Пайп внутри if работает и без неё: результат фильтрации уходит в crontab.
 - name: Убедиться, что в crontab postgres не осталось строк pg_expecto
   ansible.builtin.shell: |
-    set -o pipefail
     if crontab -l -u {{ pg_expecto_superuser }} 2>/dev/null | grep -q pg_expecto; then
       crontab -l -u {{ pg_expecto_superuser }} | grep -v pg_expecto | crontab -u {{ pg_expecto_superuser }} -
       echo cleaned

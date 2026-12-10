@@ -71,18 +71,17 @@
     - "{{ pg_expecto_install_dir }}/sh"
     - "{{ pg_expecto_install_dir }}/sql"
   when: pg_expecto_reinstall | bool
-
-# FIX: при переустановке .pgpass с заглушкой ломал аутентификацию expecto_user
-# (инсталлятор и cron-сборщик не могли подключиться -> fe_sendauth / ожидание
-# ввода пароля). Выбираем, какой пароль писать в .pgpass перед инсталлятором:
-# реальный — при переустановке, заглушка ChangeAfterInstall — при первичной.
+# FIX (job 845): инсталлятор сам управляет паролем expecto_user — создаёт/сбрасывает
+# его на ChangeAfterInstall (так задокументировано в контракте инсталлятора).
+# Попытка записать реальный пароль в БД и .pgpass ДО инсталлятора дала расхождение:
+# инсталлятор сбросил пароль на заглушку, а подключался с реальным -> auth failed.
+# Поэтому перед инсталлятором и в БД, и в .pgpass — заглушка; реальный пароль
+# устанавливает раздел 5 ПОСЛЕ инсталлятора (как и было в исходном дизайне).
 - name: Выбрать пароль для .pgpass перед инсталлятором
   ansible.builtin.set_fact:
-    pg_expecto_pgpass_password: >-
-      {{ pg_expecto_password
-         if (pg_expecto_reinstall | bool and pg_expecto_password != 'ChangeAfterInstall')
-         else 'ChangeAfterInstall' }}
+    pg_expecto_pgpass_password: "ChangeAfterInstall"
   no_log: true
+
 
 - name: Проверка наличия expecto_db
   community.postgresql.postgresql_query:
@@ -138,29 +137,25 @@
 # ОТСУТСТВОВАЛА — job 793 завис до её создания, «password authentication failed»
 # в .err инсталлятора было замаскированным "role does not exist" (PostgreSQL
 # скрывает несуществующие роли под auth-ошибкой). Поэтому: создаём роль при
-# отсутствии, затем задаём пароль. Подстановка :'pwd' не работает в -c
-# (проверено на psql 17) — только во входном потоке, поэтому heredoc.
-# Квотирование пароля делает psql, одинарные кавычки безопасны. Хэш — в формате
-# password_encryption=scram-sha-256 (ALTER SYSTEM, применён flush_handlers).
-# Прямой psql вместо модулей коллекции: их задачи падали с цензурированной
-# ошибкой (no_log) трижды подряд — от модуля здесь больше не зависим.
-- name: Создать роль expecto_user (если нет) и задать пароль scram-sha-256
+# отсутствии и приводим её пароль к заглушке ChangeAfterInstall — ДО инсталлятора
+# и БД, и .pgpass должны содержать заглушку (инсталлятор сам управляет паролем
+# и сбрасывает его на ChangeAfterInstall; см. job 845 и контракт инсталлятора).
+# Подстановка :'pwd' не работает в -c (проверено на psql 17) — только во входном
+# потоке, поэтому heredoc. Хэш — в формате password_encryption=scram-sha-256
+# (ALTER SYSTEM, применён flush_handlers).
+- name: Создать роль expecto_user (если нет) и задать пароль-заглушку
   ansible.builtin.shell: |
     EXISTS=$(psql -X -tAc "SELECT 1 FROM pg_roles WHERE rolname='{{ pg_expecto_role }}'")
     if [ "$EXISTS" != "1" ]; then
       psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE {{ pg_expecto_role }} LOGIN"
     fi
-    psql -X -v ON_ERROR_STOP=1 -v pwd="$PGX_PWD" <<'PSQL'
+    psql -X -v ON_ERROR_STOP=1 -v pwd="ChangeAfterInstall" <<'PSQL'
     ALTER ROLE {{ pg_expecto_role }} PASSWORD :'pwd';
     PSQL
-  environment:
-    PGX_PWD: "{{ pg_expecto_password }}"
   become_user: "{{ pg_expecto_superuser }}"
   changed_when: true
-  no_log: true
-  when:
-    - pg_expecto_reinstall | bool
-    - pg_expecto_password != 'ChangeAfterInstall'
+  when: pg_expecto_reinstall | bool
+
 
 # Инсталлятор деструктивен (DROP DATABASE), поэтому запускаем
 # только при первичной установке или при явном pg_expecto_reinstall: true

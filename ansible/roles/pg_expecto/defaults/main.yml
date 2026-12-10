@@ -63,10 +63,14 @@ pg_expecto_postgresql_params_restart:
   logging_collector: "on"
 
 # Cron
+# FIX: расписание теперь в /etc/cron.d/pg_expecto (cron_file в tasks) —
+# атомарная запись файла исключает гонку при параллельных прогонах AWX,
+# из-за которой в crontab postgres возникали дубли и осиротевшие строки.
 pg_expecto_manage_cron: true
 pg_expecto_cron_jobs:
   - name: pg_expecto_collector
     job: "{{ pg_expecto_install_dir }}/sh/pg_expecto.sh"
+    minute: "*"                              # явная явность вместо умолчания модуля
   - name: pg_expecto_load_test
     job: "{{ pg_expecto_install_dir }}/sh/load_test/load_test.sh"
     special_time: daily                      # TODO: сверить расписание с требованиями pg_expecto;

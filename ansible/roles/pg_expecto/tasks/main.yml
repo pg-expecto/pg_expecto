@@ -140,23 +140,24 @@
 # на заполнении репозитория. Пересоздаём хэш в актуальном формате ДО инсталлятора;
 # при первичной установке роли ещё нет — её создаст инсталлятор с заглушкой,
 # а смену пароля выполнит существующая задача в разделе 5.
-# FIX: postgresql_query не принимает named_args при query-списке — модуль
-# отсекает такую комбинацию до исполнения (fail с changed: false под no_log).
-# Объединяем в одну строку: SET и ALTER ROLE в одном запросе, named_args
-# применяются к плейсхолдеру как обычно.
+# FIX: named_args не поддерживается версией коллекции на этом контроллере
+# (fail до исполнения, changed: false, no_log прятал сообщение — см. jobs 822/827).
+# Уходим от привязки параметров: пароль — литералом с экранированием кавычек,
+# no_log прячет его в логах. SET не нужен: password_encryption=scram-sha-256
+# уже задан через ALTER SYSTEM в разделе 3 и применён flush_handlers.
 - name: Привести хэш пароля expecto_user к scram-sha-256
   community.postgresql.postgresql_query:
     login_db: postgres
     query: >-
-      SET password_encryption = '{{ pg_expecto_hba_method }}';
-      ALTER ROLE {{ pg_expecto_role }} PASSWORD %(pwd)s
-    named_args:
-      pwd: "{{ pg_expecto_password }}"
+      ALTER ROLE {{ pg_expecto_role }} PASSWORD
+      '{{ pg_expecto_password | replace("'", "''") }}'
   become_user: "{{ pg_expecto_superuser }}"
   no_log: true
   when:
     - pg_expecto_reinstall | bool
     - pg_expecto_password != 'ChangeAfterInstall'
+
+
 
 
 # Инсталлятор деструктивен (DROP DATABASE), поэтому запускаем
@@ -181,16 +182,18 @@
 # При переустановке роль expecto_user уже имеет реальный пароль — ALTER ROLE
 # переустановит хэш в актуальном формате password_encryption (scram-sha-256).
 # FIX: та же причина, что и в задаче выше — query-список несовместим с named_args
+# FIX: named_args убран по той же причине (см. задачу выше); SET не нужен —
+# password_encryption=scram-sha-256 уже на уровне кластера
 - name: Смена пароля роли expecto_user
   community.postgresql.postgresql_query:
+    login_db: postgres
     query: >-
-      SET password_encryption = '{{ pg_expecto_hba_method }}';
-      ALTER ROLE {{ pg_expecto_role }} PASSWORD %(pwd)s
-    named_args:
-      pwd: "{{ pg_expecto_password }}"
+      ALTER ROLE {{ pg_expecto_role }} PASSWORD
+      '{{ pg_expecto_password | replace("'", "''") }}'
   become_user: "{{ pg_expecto_superuser }}"
   no_log: true
   when: pg_expecto_password != 'ChangeAfterInstall'
+
 
 
 - name: Определить домашний каталог суперпользователя

@@ -56,8 +56,8 @@
        | split(',') | map('trim') | join(', ')) != pg_expecto_shared_preload_libraries
   notify: Restart postgresql
 
-
 # --- pg_hba.conf: доступ expecto_user к обоим базам по loopback
+# FIX: backup — страховка перед правкой критичного файла
 - name: Записи pg_hba.conf для expecto_user
   community.postgresql.postgresql_pg_hba:
     dest: "{{ pg_expecto_hba_file }}"
@@ -67,6 +67,7 @@
     address: "{{ item }}"
     method: "{{ pg_expecto_hba_method }}"
     state: present
+    backup: true
   loop:
     - 127.0.0.1/32
     - ::1/128
@@ -75,9 +76,22 @@
 # --- Локальные подключения: пароль вместо peer ------------------------------
 # Инсталлятор и cron-скрипты pg_expecto подключаются по unix-сокету под
 # expecto_user; строка "local all all peer" даёт FATAL: Peer authentication.
-# Метод меняем in place (state: present обновляет существующую строку):
-# postgres сохраняет peer через строку "local all postgres peer",
-# остальные локальные подключения переходят на scram-sha-256 + .pgpass
+# FIX: сначала гарантируем сохранение peer-доступа для суперпользователя.
+# Без этого на файлах без явной строки "local all postgres peer" после reload
+# postgres теряет локальный доступ по сокету, и все последующие задачи роли
+# (и ALTER SYSTEM, и postgresql_query) перестают работать.
+- name: Гарантировать peer-аутентификацию для postgres (local)
+  community.postgresql.postgresql_pg_hba:
+    dest: "{{ pg_expecto_hba_file }}"
+    contype: local
+    users: postgres
+    databases: all
+    method: peer
+    state: present
+    backup: true
+  notify: Reload postgresql
+
+# FIX: backup — деструктивное изменение метода для всех локальных пользователей
 - name: Локальная аутентификация по паролю (кроме postgres)
   community.postgresql.postgresql_pg_hba:
     dest: "{{ pg_expecto_hba_file }}"
@@ -86,5 +100,24 @@
     databases: all
     method: "{{ pg_expecto_hba_method }}"
     state: present
+    backup: true
   notify: Reload postgresql
 
+# FIX: валидация файла до применения — синтаксическая ошибка в pg_hba.conf
+# всплывала бы только на reload и могла отрезать доступ по TCP всем
+- name: Проверка pg_hba.conf на ошибки
+  community.postgresql.postgresql_query:
+    login_db: postgres
+    query: "SELECT line_number, error FROM pg_hba_file_rules WHERE error IS NOT NULL"
+  become_user: "{{ pg_expecto_superuser }}"
+  register: pg_expecto_hba_validation
+  changed_when: false
+
+- name: Отчёт об ошибках в pg_hba.conf
+  ansible.builtin.fail:
+    msg: >-
+      Ошибки в {{ pg_expecto_hba_file }} (строки
+      {{ pg_expecto_hba_validation.query_result | map(attribute='line_number') | join(', ') }}):
+      {{ pg_expecto_hba_validation.query_result | map(attribute='error') | join('; ') }}.
+      Восстановите файл из бэкапа и проверьте записи.
+  when: pg_expecto_hba_validation.query_result | length > 0

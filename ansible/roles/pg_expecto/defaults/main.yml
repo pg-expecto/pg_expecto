@@ -62,19 +62,19 @@ pg_expecto_shared_preload_libraries: "pg_stat_statements, pg_wait_sampling"
 pg_expecto_postgresql_params_restart:
   logging_collector: "on"
 
-# Cron
-# FIX: расписание теперь в /etc/cron.d/pg_expecto (cron_file в tasks) —
-# атомарная запись файла исключает гонку при параллельных прогонах AWX,
-# из-за которой в crontab postgres возникали дубли и осиротевшие строки.
-pg_expecto_manage_cron: true
+# Cron-задания pg_expecto. Оба выполняются каждую минуту от пользователя
+# postgres (личный crontab, файл /var/spool/cron/crontabs/postgres).
+# Модуль ansible.builtin.cron пишет маркер "#Ansible: <name>" над каждой
+# строкой — это и есть идентификатор задания для идемпотентности.
+pg_expecto_service_user: postgres
 pg_expecto_cron_jobs:
   - name: pg_expecto_collector
-    job: "{{ pg_expecto_install_dir }}/sh/pg_expecto.sh"
-    minute: "*"                              # явная явность вместо умолчания модуля
+    job: /postgres/pg_expecto/sh/pg_expecto.sh
+    minute: "*"
   - name: pg_expecto_load_test
-    job: "{{ pg_expecto_install_dir }}/sh/load_test/load_test.sh"
-    special_time: daily                      # TODO: сверить расписание с требованиями pg_expecto;
-                                             # без поля задание ставится на каждую минуту
+    job: /postgres/pg_expecto/sh/load_test/load_test.sh
+    minute: "*"
+
 
 # Переустановка (инсталлятор пересоздаёт expecto_db и pgbench_db!)
 pg_expecto_reinstall: false

@@ -91,16 +91,22 @@
   register: expecto_db_state
   failed_when: false
 
-# FIX: cron-сборщики pg_expecto каждые 60 секунд создают соединения с expecto_db
-# и могут держать её открытой в момент DROP DATABASE в инсталляторе.
-# Снимаем задания cron на время инсталляции; раздел 6 восстановит их в конце.
-# FIX: cron_file — работаем в /etc/cron.d/pg_expecto вместо crontab пользователя
+# FIX (фаза 1): cron-сборщики pg_expecto каждые 60 секунд создают соединения
+# с expecto_db и могут держать её открытой в момент DROP DATABASE в инсталляторе.
+# Задания остаются в личном crontab пользователя postgres
+# (/var/spool/cron/crontabs/postgres), но закомментированы (disabled: true):
+# cron их не исполняет, при этом маркер "#Ansible: <name>" сохраняется, и фаза 2
+# (раздел 6) находит и перезаписывает те же самые записи, не плодя дублей.
+# Файл /etc/cron.d/pg_expecto от прежней версии роли удаляется здесь же —
+# раньше он создавался задачами в конце main.yml, теперь источник истины один.
 - name: Отключить cron-задания pg_expecto на время инсталляции
   ansible.builtin.cron:
     name: "{{ item.name }}"
+    job: "{{ item.job }}"
+    minute: "{{ item.minute | default(omit) }}"
+    special_time: "{{ item.special_time | default(omit) }}"
     user: "{{ pg_expecto_superuser }}"
-    cron_file: pg_expecto
-    state: absent
+    disabled: true
   loop: "{{ pg_expecto_cron_jobs }}"
   when: pg_expecto_manage_cron | bool
 
@@ -204,38 +210,34 @@
   no_log: true
 
 # --- 6. Автозапуск --------------------------------------------------------
-# FIX: cron переведён в /etc/cron.d/pg_expecto (cron_file). Запись отдельного
-# файла атомарна — гонки при параллельных прогонах AWX не повреждают
-# расписание. Старые записи в crontab postgres (включая осиротевшие строки
-# после гонки заданий 785/793) удаляются однократно и идемпотентно.
+# FIX: cron-задания переведены в ЛИЧНЫЙ crontab пользователя postgres
+# (/var/spool/cron/crontabs/postgres). Модуль cron пишет для каждой записи
+# маркер "#Ansible: <name>" — по нему обеспечивается идемпотентность, и итоговый
+# crontab имеет вид:
+#   #Ansible: pg_expecto_collector
+#   * * * * * /postgres/pg_expecto/sh/pg_expecto.sh
+#   #Ansible: pg_expecto_load_test
+#   * * * * * /postgres/pg_expecto/sh/load_test/load_test.sh
+# Файл /etc/cron.d/pg_expecto (источник заданий прежней версии) удаляется,
+# иначе задания исполнялись бы дважды — из cron.d и из crontab postgres.
+# Старые задачи «Удалить устаревшие именованные задания...» и «...не осталось
+# строк pg_expectо» из этой секции удалены: они чистили те самые записи,
+# которые теперь создаёт фаза 2, и конфликтовали бы с ней при каждом прогоне.
+# Перенос в crontab пользователя вместо cron.d теряет атомарность записи
+# отдельного файла, но обе записи создаются одним модулем по одному имени —
+# параллельные прогоны AWX сходятся к одинаковому результату.
 
-- name: Удалить устаревшие именованные задания из crontab postgres
-  ansible.builtin.cron:
-    name: "{{ item.name }}"
-    user: "{{ pg_expecto_superuser }}"
+- name: Удалить файл /etc/cron.d/pg_expecto от прежней версии роли
+  ansible.builtin.file:
+    path: /etc/cron.d/pg_expecto
     state: absent
-  loop: "{{ pg_expecto_cron_jobs }}"
   when: pg_expecto_manage_cron | bool
 
-# FIX: без "set -o pipefail" — /bin/sh на Debian это dash, опция pipefail
-# ему неизвестна и валила бы задачу при первом же запуске раздела 6.
-# Пайп внутри if работает и без неё: результат фильтрации уходит в crontab.
-- name: Убедиться, что в crontab postgres не осталось строк pg_expecto
-  ansible.builtin.shell: |
-    if crontab -l -u {{ pg_expecto_superuser }} 2>/dev/null | grep -q pg_expecto; then
-      crontab -l -u {{ pg_expecto_superuser }} | grep -v pg_expecto | crontab -u {{ pg_expecto_superuser }} -
-      echo cleaned
-    fi
-  register: pg_expecto_crontab_cleanup
-  changed_when: "'cleaned' in pg_expecto_crontab_cleanup.stdout | default('')"
-  when: pg_expecto_manage_cron | bool
-
-- name: Задания cron pg_expecto (файл /etc/cron.d/pg_expecto)
+- name: Задания cron pg_expecto (crontab пользователя postgres)
   ansible.builtin.cron:
     name: "{{ item.name }}"
     job: "{{ item.job }}"
     user: "{{ pg_expecto_superuser }}"
-    cron_file: pg_expecto
     special_time: "{{ item.special_time | default(omit) }}"
     minute: "{{ item.minute | default(omit) }}"
     hour: "{{ item.hour | default(omit) }}"

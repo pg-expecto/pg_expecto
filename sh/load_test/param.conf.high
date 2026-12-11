@@ -29,8 +29,8 @@ scenario3 = 0.1
 init_test_db = on
 
 
-#~200MB
-scale = 200
+#~300MB
+scale = 30
 
 
 

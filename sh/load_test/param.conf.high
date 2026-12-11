@@ -1,24 +1,15 @@
 # param.conf.high
 # НАСТРОЙКИ НАГРУЗОЧНОГО ТЕСТИРОВАНИЯ
 # РЕЖИМ HIGHLOAD для генерации инцидентов
-# Начальная нагрузка 
-start_load = 5
-# Максимальная нагрузка
-finish_load = 50
-
 # Тестовая БД
 testdb = default
-# testdb = demo
 
 # Тип синтетической нагрузки 
-load_mode = oltp
-
+load_mode = olap
 
 # БЕСКОНЕЧНЫЙ ТЕСТ. 
 period_hours = -1 
 average_load = 40
-# Имитация инцидента - vacuum
-vacuum_incident = 0
 
 # Веса сценариев по умолчанию
 scenario1 = 0.7
@@ -28,9 +19,18 @@ scenario3 = 0.1
 # Инициализировать тестовую БД
 init_test_db = on
 
-
 #~300MB
 scale = 30
+
+###########################################
+# неиспользуемые параметры
+# Начальная нагрузка 
+start_load = 5
+# Максимальная нагрузка
+finish_load = 50
+# Имитация инцидента - vacuum
+vacuum_incident = 0
+
 
 
 

@@ -1,0 +1,45 @@
+---
+# Cron-задания pg_expecto живут в ЛИЧНОМ crontab пользователя postgres
+# (/var/spool/cron/crontabs/postgres), а не в /etc/cron.d/pg_expecto.
+# Формат строки для каждого задания (его создаёт модуль cron):
+#   #Ansible: pg_expecto_collector
+#   * * * * * /postgres/pg_expecto/sh/pg_expecto.sh
+
+# =====================================================================
+# Фаза 1 — вызывается ДО запуска инсталлятора.
+# Задания остаются в crontab postgres, но закомментированы (disabled: true):
+# cron их не исполняет, при этом маркер #Ansible: сохраняется, и фаза 2
+# находит и перезаписывает те же самые записи, не плодя дублей.
+# =====================================================================
+- name: Отключить cron-задания pg_expecto на время инсталляции
+  ansible.builtin.cron:
+    name: "{{ item.name }}"
+    job: "{{ item.job }}"
+    minute: "{{ item.minute }}"
+    user: "{{ pg_expecto_service_user }}"
+    disabled: true
+  loop: "{{ pg_expecto_cron_jobs }}"
+  become: true
+
+# =====================================================================
+# Фаза 2 — вызывается ПОСЛЕ успешной инсталляции.
+# =====================================================================
+
+# Файл /etc/cron.d/pg_expecto создавала прежняя версия роли — удаляем его,
+# чтобы задания не исполнялись дважды (из cron.d и из crontab postgres).
+- name: Удалить файл /etc/cron.d/pg_expecto от прежней версии роли
+  ansible.builtin.file:
+    path: /etc/cron.d/pg_expecto
+    state: absent
+  become: true
+
+# Включение заданий: те же name/job/minute без disabled — модуль раскомментирует
+# строки в crontab postgres, сохранив маркеры #Ansible:.
+- name: Задания cron pg_expecto (crontab пользователя postgres)
+  ansible.builtin.cron:
+    name: "{{ item.name }}"
+    job: "{{ item.job }}"
+    minute: "{{ item.minute }}"
+    user: "{{ pg_expecto_service_user }}"
+  loop: "{{ pg_expecto_cron_jobs }}"
+  become: true

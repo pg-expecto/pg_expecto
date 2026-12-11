@@ -41,6 +41,16 @@ pg_expecto_required_extensions:
 # Управление конфигурацией PostgreSQL (ALTER SYSTEM)
 pg_expecto_manage_pgconf: true
 
+# Управление cron-заданиями pg_expecto (отключение перед инсталляцией
+# в разделе 4 main.yml и установка в разделе 6). FIX (job 888):
+# переменная использовалась в when, но нигде не была определена —
+# джоба падала с "'pg_expecto_manage_cron' is undefined".
+# По умолчанию true: cron-сборщики держат соединения с expecto_db
+# каждые 60 секунд и блокируют DROP DATABASE в инсталляторе,
+# поэтому отключать их на время инсталляции обязательно.
+# Ставить false можно только сознательно (например, cron управляется извне).
+pg_expecto_manage_cron: true
+
 # Параметры, требующие только перезагрузки конфигурации
 pg_expecto_postgresql_params_reload:
   log_checkpoints: "on"
@@ -74,7 +84,6 @@ pg_expecto_cron_jobs:
   - name: pg_expecto_load_test
     job: /postgres/pg_expecto/sh/load_test/load_test.sh
     minute: "*"
-
 
 # Переустановка (инсталлятор пересоздаёт expecto_db и pgbench_db!)
 pg_expecto_reinstall: false

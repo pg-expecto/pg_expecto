@@ -20,18 +20,6 @@
 # Остановка нагрузочного тестирования
 #####################################################################################
 
-# ----------------------------------------------------------------------
-# Функция: остановка фоновой нагрузки pgbench 
-# ----------------------------------------------------------------------
-PGBENCH_DB_NAME="pgbench_db"       # тестовая база
-stop_bg_load() {
-    if pgrep -f "pgbench .*${PGBENCH_DB_NAME}" >/dev/null 2>&1; then
-        pkill -f "pgbench .*${PGBENCH_DB_NAME}"
-        echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S")':'"Фоновая нагрузка pgbench остановлена"
-		"$STOP_SCRIPT"
-    fi
-}
-
 #Обработать код возврата 
 function exit_code {
 ecode=$1
@@ -91,8 +79,11 @@ exit_code $? $LOG_FILE $ERR_FILE
 
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : OK : ОСТАНОВКА ФОНОВОЙ НАГРУЗКИ'
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : OK : ОСТАНОВКА ФОНОВОЙ НАГРУЗКИ' >> $LOG_FILE
-
-
+PGBENCH_DB_NAME="pgbench_db"       # тестовая база
+if pgrep -f "pgbench .*${PGBENCH_DB_NAME}" >/dev/null 2>&1; 
+then
+  pkill -f "pgbench .*${PGBENCH_DB_NAME}"
+fi
 
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : OK : НАГРУЗОЧНЫЙ ТЕСТ - ОСТАНОВЛЕН'
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : OK : НАГРУЗОЧНЫЙ ТЕСТ - ОСТАНОВЛЕН' >> $LOG_FILE

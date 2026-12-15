@@ -1,4 +1,5 @@
 ---
+# ansible/roles/pg_expecto/tasks/postgresql.yml
 - name: Путь к pg_hba.conf
   community.postgresql.postgresql_query:
     login_db: postgres
@@ -56,8 +57,27 @@
        | split(',') | map('trim') | join(', ')) != pg_expecto_shared_preload_libraries
   notify: Restart postgresql
 
+# ---------------------------------------------------------------------------
+# FIX: postgresql_pg_hba — это «файловый» модуль, он не подключается к
+# PostgreSQL, а пишет в PGDATA напрямую. Раньше он запускался от root
+# (become: true на уровне play, без become_user в задаче) и при
+# backup: true создавал в /data/pg_data файлы вида
+#   pg_hba.conf.<pid>.<timestamp>~  с владельцем root:root.
+# Они попадали в сканирование pg_basebackup → "Permission denied".
+#
+# Исправление (двойное):
+#   1. become_user: "{{ pg_expecto_superuser }}" — файл и его возможные
+#      временные копии создаются от postgres, а не от root.
+#   2. backup: false — отключаем создание .~-файлов в PGDATA.
+#      Роль и так делает полный бэкап через pg_basebackup; отдельные
+#      per-edit копии внутри PGDATA только «мусорят» в бэкапе и
+#      замедляют верификацию.
+#
+# Для дополнительной страховки явно задаём owner/group/mode — гарантирует
+# корректные права на pg_hba.conf после каждой правки.
+# ---------------------------------------------------------------------------
+
 # --- pg_hba.conf: доступ expecto_user к обоим базам по loopback
-# FIX: backup — страховка перед правкой критичного файла
 - name: Записи pg_hba.conf для expecto_user
   community.postgresql.postgresql_pg_hba:
     dest: "{{ pg_expecto_hba_file }}"
@@ -67,7 +87,11 @@
     address: "{{ item }}"
     method: "{{ pg_expecto_hba_method }}"
     state: present
-    backup: true
+    backup: false
+    owner: "{{ pg_expecto_superuser }}"
+    group: "{{ pg_expecto_superuser_group }}"
+    mode: "0600"
+  become_user: "{{ pg_expecto_superuser }}"
   loop:
     - 127.0.0.1/32
     - ::1/128
@@ -88,10 +112,14 @@
     databases: all
     method: peer
     state: present
-    backup: true
+    backup: false
+    owner: "{{ pg_expecto_superuser }}"
+    group: "{{ pg_expecto_superuser_group }}"
+    mode: "0600"
+  become_user: "{{ pg_expecto_superuser }}"
   notify: Reload postgresql
 
-# FIX: backup — деструктивное изменение метода для всех локальных пользователей
+# FIX: деструктивное изменение метода для всех локальных пользователей
 - name: Локальная аутентификация по паролю (кроме postgres)
   community.postgresql.postgresql_pg_hba:
     dest: "{{ pg_expecto_hba_file }}"
@@ -100,7 +128,11 @@
     databases: all
     method: "{{ pg_expecto_hba_method }}"
     state: present
-    backup: true
+    backup: false
+    owner: "{{ pg_expecto_superuser }}"
+    group: "{{ pg_expecto_superuser_group }}"
+    mode: "0600"
+  become_user: "{{ pg_expecto_superuser }}"
   notify: Reload postgresql
 
 # FIX: валидация файла до применения — синтаксическая ошибка в pg_hba.conf

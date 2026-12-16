@@ -73,6 +73,8 @@ ansible-playbook -i inventory ansible/playbook.yml
 
 Подробная инструкция – подготовка окружения, запуск через AWX (credential для пароля), переменные роли, контрольный список проверок и таблица типовых ошибок – в [описании роли](https://github.com/pg-expecto/pg_expecto/blob/main/ansible/readme.md).
 
+[Инсталляция тестового стенда pg_expecto из репозитория GitHub с использованием AWX](https://dzen.ru/a/ayIfoEbcCVXQ_uZu)
+
 ## Мониторинг работоспособности pg_expecto
 
 Для просмотра лога работы используйте команду:

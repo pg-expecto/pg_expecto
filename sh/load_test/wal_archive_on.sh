@@ -15,7 +15,7 @@
 #
 #####################################################################################
 # wal_archive_on.sh
-# version 1.0
+# version 1.1
 # 25.12.2026
 #####################################################################################
 # ВОЗОБНОВЛЕНИЕ АРХИВАЦИИ WAL ПОСЛЕ НАГРУЗОЧНОГО ТЕСТИРОВАНИЯ
@@ -116,7 +116,12 @@ fi
 
 #####################################################################
 # 2. ВОССТАНОВИТЬ ARCHIVE_COMMAND
-psql -v arc="$saved_command" -c "ALTER SYSTEM SET archive_command = :'arc'" >> $LOG_FILE 2>>$ERR_FILE
+# ПРИМЕЧАНИЕ: подстановка psql-переменных (:'var') НЕ работает в -c,
+# поэтому SQL передаём через stdin (heredoc). Кавычки вокруг 'EOF'
+# отключают bash-подстановки внутри heredoc - %f, %p и ! проходят без изменений.
+psql -v arc="$saved_command" >> $LOG_FILE 2>>$ERR_FILE <<'EOF'
+ALTER SYSTEM SET archive_command = :'arc';
+EOF
 exit_code $? $LOG_FILE $ERR_FILE
 
 psql -Aqtc 'select pg_reload_conf()' >> $LOG_FILE 2>>$ERR_FILE
@@ -188,8 +193,8 @@ fi
 rm -f $FLAG_FILE $STATE_FILE
 
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : OK : ВОЗОБНОВЛЕНИЕ АРХИВАЦИИ WAL - ЗАВЕРШЕНО'
-echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : WARNING : В АРХИВЕ СУЩЕСТВУЕТ РАЗЫВ ЗА ОКНО НАГРУЗОЧНОГО ТЕСТА - РЕКОМЕНДУЕТСЯ ВЫПОЛНИТЬ backup.sh --full'
+echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : WARNING : В АРХИВЕ СУЩЕСТВУЕТ РАЗРЫВ ЗА ОКНО НАГРУЗОЧНОГО ТЕСТА - РЕКОМЕНДУЕТСЯ ВЫПОЛНИТЬ backup.sh --full'
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : OK : ВОЗОБНОВЛЕНИЕ АРХИВАЦИИ WAL - ЗАВЕРШЕНО' >> $LOG_FILE
-echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : WARNING : В АРХИВЕ СУЩЕСТВУЕТ РАЗЫВ ЗА ОКНО НАГРУЗОЧНОГО ТЕСТА - РЕКОМЕНДУЕТСЯ ВЫПОЛНИТЬ backup.sh --full' >> $LOG_FILE
+echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : WARNING : В АРХИВЕ СУЩЕСТВУЕТ РАЗРЫВ ЗА ОКНО НАГРУЗОЧНОГО ТЕСТА - РЕКОМЕНДУЕТСЯ ВЫПОЛНИТЬ backup.sh --full' >> $LOG_FILE
 
 exit 0

@@ -88,5 +88,12 @@ fi
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : OK : НАГРУЗОЧНЫЙ ТЕСТ - ОСТАНОВЛЕН'
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : OK : НАГРУЗОЧНЫЙ ТЕСТ - ОСТАНОВЛЕН' >> $LOG_FILE
 
+if ! $current_path'/'wal_archive_on.sh >> $LOG_FILE 2>>$ERR_FILE
+then
+	echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : ERROR : ВОЗОБНОВЛЕНИЕ АРХИВАЦИИ WAL ЗАВЕРШИЛОСЬ С ОШИБКОЙ - ПРОВЕРЬТЕ wal_archive.log'
+	echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : ERROR : ВОЗОБНОВЛЕНИЕ АРХИВАЦИИ WAL ЗАВЕРШИЛОСЬ С ОШИБКОЙ - ПРОВЕРЬТЕ wal_archive.log' >> $LOG_FILE
+fi
+
+
 exit 0 
 

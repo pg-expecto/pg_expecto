@@ -50,6 +50,12 @@ pgbench_db='pgbench_db'
 expecto_db='expecto_db'
 expecto_user='expecto_user'
 
+if ! $current_path'/'wal_archive_off.sh >> $LOG_FILE 2>>$ERR_FILE
+then
+	echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : WARNING : НЕ УДАЛОСЬ ПРИОСТАНОВИТЬ АРХИВАЦИЮ WAL - ТЕСТ ПРОДОЛЖАЕТСЯ С АРХИВАЦИЕЙ'
+	echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' : WARNING : НЕ УДАЛОСЬ ПРИОСТАНОВИТЬ АРХИВАЦИЮ WAL - ТЕСТ ПРОДОЛЖАЕТСЯ С АРХИВАЦИЕЙ' >> $LOG_FILE
+fi
+
 psql -d $expecto_db -U $expecto_user -c "select load_test_new_test()" >> $LOG_FILE 2>>$ERR_FILE
 exit_code $? $LOG_FILE $ERR_FILE
 echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' :  OK : НОВЫЙ НАГРУЗОЧНЫЙ ТЕСТ'

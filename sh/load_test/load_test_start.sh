@@ -257,7 +257,7 @@ then
 		echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' :  OK : max_parallel_maintenance_workers =  '$max_parallel_maintenance_workers
 		echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' :  OK : max_parallel_maintenance_workers =  '$max_parallel_maintenance_workers >> $LOG_FILE
 
-		psql -d test_pgbench_custom -c 'VACUUM ( PARALLEL '$max_parallel_maintenance_workers' ) ' & psql -d $pgbench_db -c 'ANALYZE'  >> $LOG_FILE 2>$ERR_FILE
+		psql -d $expecto_db -U $expecto_user -c 'VACUUM ( PARALLEL '$max_parallel_maintenance_workers' ) ' & psql -d $pgbench_db -c 'ANALYZE'  >> $LOG_FILE 2>$ERR_FILE
 		wait
 		exit_code $? $LOG_FILE $ERR_FILE
 		echo 'TIMESTAMP : '$(date "+%d-%m-%Y %H:%M:%S") ' :  OK : ANALYZE/VACUUM ТЕСТОВОЙ БД - ЗАВЕРШЕН'

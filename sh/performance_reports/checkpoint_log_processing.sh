@@ -18,6 +18,7 @@
 # version 8.1.1 (добавлена поддержка английских логов)
 # updated 03/05/2026
 #
+#
 # === НАСТРОЙКИ ===
 LOG_FILE="postgresql_extract.log"
 REPORT_FILE="checkpoint_report.md"

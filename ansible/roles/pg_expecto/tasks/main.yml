@@ -177,6 +177,27 @@
   # FIX: no_log снят — он скрыл причину отказа ("censored"); секретов в выводе
   # этой задачи нет: cmd не содержит пароля, environment в результаты не попадает
 
+# --- Предоставление прав на функции сброса статистики ---
+- name: Предоставить права EXECUTE на pg_stat_statements_reset (PG 17+)
+  community.postgresql.postgresql_query:
+    login_db: "{{ pg_expecto_db }}"
+    query: "GRANT EXECUTE ON FUNCTION pg_stat_statements_reset(oid, oid, bigint, boolean) TO {{ pg_expecto_role }};"
+  become_user: "{{ pg_expecto_superuser }}"
+  when: pg_expecto_pg_version.query_result[0].ver | int >= 170000
+
+- name: Предоставить права EXECUTE на pg_stat_statements_reset (PG < 17)
+  community.postgresql.postgresql_query:
+    login_db: "{{ pg_expecto_db }}"
+    query: "GRANT EXECUTE ON FUNCTION pg_stat_statements_reset(oid, oid, bigint) TO {{ pg_expecto_role }};"
+  become_user: "{{ pg_expecto_superuser }}"
+  when: pg_expecto_pg_version.query_result[0].ver | int < 170000
+
+- name: Предоставить права EXECUTE на pg_wait_sampling_reset_profile
+  community.postgresql.postgresql_query:
+    login_db: "{{ pg_expecto_db }}"
+    query: "GRANT EXECUTE ON FUNCTION pg_wait_sampling_reset_profile() TO {{ pg_expecto_role }};"
+  become_user: "{{ pg_expecto_superuser }}"
+
 # --- 5. Безопасность ------------------------------------------------------
 # Инсталлятор создал expecto_user с паролем ChangeAfterInstall (и записал
 # его в .pgpass в блоке выше) — заменяем на реальный секрет и перезаписываем

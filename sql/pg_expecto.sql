@@ -14,10 +14,10 @@
 --
 -------------------------------------------------------------------------------
 -- pg_expecto.sql
--- version 12.2
+-- version 12.2.1
 --------------------------------------------------------------------------------
 -- background_processes_logs_functions.sql
--- Updated 23.04.2026
+-- Updated 30.12.2026
 --------------------------------------------------------------------------------
 -- Статистика фоновых процессов
 --------------------------------------------------------------------------------
@@ -1090,18 +1090,20 @@ BEGIN
 	current_cpu_wa = vmstat_array[16]::numeric ; 
 	--  st — stolen (украдено гипервизором)
 	current_cpu_st = vmstat_array[17]::numeric ; 
-	
-/* Disabled for vmstat from procps-ng 4.0.4	
-	
+/*
+Добавился параметр gu
+vmstat from procps-ng 4.0.4
+procs -----------memory---------- ---swap-- -----io---- -system-- -------cpu------- -----timestamp-----
+ r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st gu                 MSK
+*/
 	--dirty pages size (KB)
-	current_dirty_kb  = vmstat_array[20]::numeric ; 		
+	current_dirty_kb  = vmstat_array[21]::numeric ; 		
 	--% от dirty_ratio
-	current_dirty_percent = vmstat_array[21]::numeric ; 
+	current_dirty_percent = vmstat_array[22]::numeric ; 
 	--% от dirty_background_ratio
-	current_dirty_bg_percent = vmstat_array[22]::numeric ; 	
+	current_dirty_bg_percent = vmstat_array[23]::numeric ; 	
 	--free + cached memory
-	current_available_mem_mb  = vmstat_array[23]::numeric ; 	
-*/	
+	current_available_mem_mb  = vmstat_array[24]::numeric ; 	
 
 --Сохранить текущие значения
 	INSERT INTO os_stat_vmstat
